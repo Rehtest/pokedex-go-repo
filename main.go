@@ -19,6 +19,11 @@ var supportedCommands = map[string]cliCommand{
 		description: "Exit the Pokedex application",
 		callback:    commandExit,
 	},
+	"help": {
+		name:        "help",
+		description: "Display help information",
+		callback:    commandHelp,
+	},
 }
 
 func main() {
@@ -58,5 +63,14 @@ func cleanInput(text string) []string {
 func commandExit() error {
 	fmt.Println("Closing the Pokedex... Goodbye!")
 	os.Exit(0)
+	return nil
+}
+
+func commandHelp() error {
+	fmt.Println("Welcome to the Pokedex!")
+	fmt.Printf("Usage: \n\n")
+
+	fmt.Println("help: Displays a help message")
+	fmt.Println("exit: Exit the Pokedex")
 	return nil
 }
