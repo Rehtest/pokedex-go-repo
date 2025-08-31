@@ -7,6 +7,20 @@ import (
 	"strings"
 )
 
+type cliCommand struct {
+	name        string
+	description string
+	callback    func() error
+}
+
+var supportedCommands = map[string]cliCommand{
+	"exit": {
+		name:        "exit",
+		description: "Exit the Pokedex application",
+		callback:    commandExit,
+	},
+}
+
 func main() {
 	scanner := bufio.NewScanner(os.Stdin)
 	for {
@@ -15,8 +29,14 @@ func main() {
 			break
 		}
 		text := scanner.Text()
-		words := cleanInput(text)
-		fmt.Printf("Your command was: %s\n", words[0])
+		command := cleanInput(text)[0]
+		if cmd, exists := supportedCommands[command]; exists {
+			if err := cmd.callback(); err != nil {
+				fmt.Println("Error executing command:", err)
+			}
+		} else {
+			fmt.Println("Unknown command")
+		}
 	}
 }
 
@@ -33,4 +53,10 @@ func cleanInput(text string) []string {
 		cleanedInput = append(cleanedInput, word)
 	}
 	return cleanedInput
+}
+
+func commandExit() error {
+	fmt.Println("Closing the Pokedex... Goodbye!")
+	os.Exit(0)
+	return nil
 }
