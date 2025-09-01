@@ -16,7 +16,7 @@ type cacheEntry struct {
 	val       []byte
 }
 
-func newCache(ttl time.Duration) *Cache {
+func NewCache(ttl time.Duration) *Cache {
 	c := &Cache{
 		entries: make(map[string]cacheEntry),
 		ttl:     ttl,

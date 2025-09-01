@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
+
+	pokecache "github.com/Rehtest/pokedex/internal"
 )
 
 type cliCommand struct {
@@ -18,7 +21,8 @@ type cliCommand struct {
 type Config struct {
 	Next     string
 	Previous string
-	input    string
+	Input    string
+	Cache    *pokecache.Cache
 }
 
 type Location struct {
@@ -58,7 +62,8 @@ var supportedCommands = map[string]cliCommand{
 
 func main() {
 	scanner := bufio.NewScanner(os.Stdin)
-	config := &Config{}
+	cache := pokecache.NewCache(5 * time.Minute)
+	config := &Config{Cache: cache}
 	for {
 		fmt.Print("Pokedex > ")
 		if !scanner.Scan() {
@@ -72,7 +77,7 @@ func main() {
 		}
 
 		command := cleanInput(text)[0]
-		config.input = command
+		config.Input = command
 		if cmd, exists := supportedCommands[command]; exists {
 			if err := cmd.callback(config); err != nil {
 				fmt.Println("Error executing command:", err)
@@ -111,14 +116,17 @@ func commandHelp(config *Config) error {
 	fmt.Println("help: Displays a help message")
 	fmt.Println("exit: Exit the Pokedex")
 	fmt.Println("map: List all locations")
+	fmt.Println("mapb: List previous locations")
 	return nil
 }
 
 func commandLocations(config *Config) error {
 	url := "https://pokeapi.co/api/v2/location-area/"
-	if config.input == "map" && config.Next != "" {
+
+	// Handle pagination
+	if config.Input == "map" && config.Next != "" {
 		url = config.Next
-	} else if config.input == "mapb" {
+	} else if config.Input == "mapb" {
 		if config.Previous != "" {
 			url = config.Previous
 		} else {
@@ -126,6 +134,22 @@ func commandLocations(config *Config) error {
 			return nil
 		}
 	}
+
+	// ✅ Check cache first
+	if cachedData, found := config.Cache.Get(url); found {
+		var locationResp LocationResponse
+		if err := json.Unmarshal(cachedData, &locationResp); err == nil {
+			fmt.Println("Fetched from cache:")
+			for _, location := range locationResp.Results {
+				fmt.Println(location.Name)
+			}
+			config.Next = locationResp.Next
+			config.Previous = locationResp.Previous
+			return nil
+		}
+	}
+
+	// Fetch from API
 	resp, err := http.Get(url)
 	if err != nil {
 		return fmt.Errorf("failed to fetch locations: %v", err)
@@ -138,6 +162,13 @@ func commandLocations(config *Config) error {
 		return fmt.Errorf("failed to decode response: %v", err)
 	}
 
+	// ✅ Store in cache
+	data, err := json.Marshal(locationResp)
+	if err == nil {
+		config.Cache.Add(url, data)
+	}
+
+	// Display locations
 	for _, location := range locationResp.Results {
 		fmt.Println(location.Name)
 	}
