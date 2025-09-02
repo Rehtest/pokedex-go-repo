@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"strings"
@@ -23,6 +24,7 @@ type Config struct {
 	Previous string
 	Input    string
 	Cache    *pokecache.Cache
+	Pokedex  map[string]Pokemon
 }
 
 type Location struct {
@@ -44,6 +46,70 @@ type ExploreResponse struct {
 			URL  string `json:"url"`
 		} `json:"pokemon"`
 	} `json:"pokemon_encounters"`
+}
+
+type Pokemon struct {
+	Name           string        `json:"name"`
+	Height         int           `json:"height"`
+	Weight         int           `json:"weight"`
+	BaseExperience int           `json:"base_experience"`
+	Stats          []PokemonStat `json:"stats"`
+	Types          []PokemonType `json:"types"`
+}
+
+type PokemonStat struct {
+	BaseStat int `json:"base_stat"`
+	Effort   int `json:"effort"`
+	Stat     struct {
+		Name string `json:"name"` // "hp", "attack", ...
+		URL  string `json:"url"`
+	} `json:"stat"`
+}
+
+type PokemonType struct {
+	Slot int `json:"slot"`
+	Type struct {
+		Name string `json:"name"`
+		URL  string `json:"url"`
+	} `json:"type"`
+}
+
+type StatBlock struct {
+	HP             int
+	Attack         int
+	Defense        int
+	SpecialAttack  int
+	SpecialDefense int
+	Speed          int
+}
+
+func (p Pokemon) StatsFlat() StatBlock {
+	var sb StatBlock
+	for _, s := range p.Stats {
+		switch s.Stat.Name {
+		case "hp":
+			sb.HP = s.BaseStat
+		case "attack":
+			sb.Attack = s.BaseStat
+		case "defense":
+			sb.Defense = s.BaseStat
+		case "special-attack":
+			sb.SpecialAttack = s.BaseStat
+		case "special-defense":
+			sb.SpecialDefense = s.BaseStat
+		case "speed":
+			sb.Speed = s.BaseStat
+		}
+	}
+	return sb
+}
+
+func (p Pokemon) TypeNames() []string {
+	names := make([]string, 0, len(p.Types))
+	for _, t := range p.Types {
+		names = append(names, t.Type.Name)
+	}
+	return names
 }
 
 var supportedCommands = map[string]cliCommand{
@@ -71,6 +137,11 @@ var supportedCommands = map[string]cliCommand{
 		name:        "explore",
 		description: "Explore a specific location",
 		callback:    exploreLocation,
+	},
+	"catch": {
+		name:        "catch",
+		description: "Catch a specific Pokemon",
+		callback:    catchPokemon,
 	},
 }
 
@@ -239,4 +310,66 @@ func printExploreResults(area string, resp ExploreResponse) {
 	for _, encounter := range resp.PokemonEncounters {
 		fmt.Printf(" - %s\n", encounter.Pokemon.Name)
 	}
+}
+
+func catchPokemon(config *Config, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("please provide a pokemon name to catch, e.g. 'catch pikachu'")
+	}
+
+	pokemonName := args[0]
+	fmt.Printf("Throwing a Pokeball at %s...\n", pokemonName)
+
+	url := "https://pokeapi.co/api/v2/pokemon/" + pokemonName
+
+	var pokeData Pokemon
+
+	// ✅ Check cache first
+	if cachedData, found := config.Cache.Get(url); found {
+		if err := json.Unmarshal(cachedData, &pokeData); err != nil {
+			return fmt.Errorf("failed to decode cached pokemon: %v", err)
+		}
+	} else {
+		// ✅ Fetch from API
+		resp, err := http.Get(url)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("failed to find pokemon %s: %v", pokemonName, err)
+		}
+		defer resp.Body.Close()
+
+		decoder := json.NewDecoder(resp.Body)
+		if err := decoder.Decode(&pokeData); err != nil {
+			return fmt.Errorf("failed to decode response: %v", err)
+		}
+
+		// ✅ Store in cache
+		data, err := json.Marshal(pokeData)
+		if err == nil {
+			config.Cache.Add(url, data)
+		}
+	}
+
+	// ✅ Simulate catch chance
+	baseSuccessChance := 0.7
+	if pokeData.BaseExperience > 100 {
+		baseSuccessChance -= 0.2
+	} else if pokeData.BaseExperience < 50 {
+		baseSuccessChance += 0.1
+	}
+
+	if rand.Float64() < baseSuccessChance {
+		fmt.Printf("%s was caught!\n", pokeData.Name)
+		// Initialize map if nil
+		if config.Pokedex == nil {
+			config.Pokedex = make(map[string]Pokemon)
+		}
+
+		// Add to Pokedex
+		config.Pokedex[pokeData.Name] = pokeData
+
+	} else {
+		fmt.Printf("%s escaped!\n", pokeData.Name)
+	}
+
+	return nil
 }
