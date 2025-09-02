@@ -143,6 +143,16 @@ var supportedCommands = map[string]cliCommand{
 		description: "Catch a specific Pokemon",
 		callback:    catchPokemon,
 	},
+	"inspect": {
+		name:        "inspect",
+		description: "Inspect a caught Pokemon",
+		callback:    inspectPokemon,
+	},
+	"pokedex": {
+		name:        "pokedex",
+		description: "Show caught Pokemon",
+		callback:    pokedexInfo,
+	},
 }
 
 func main() {
@@ -204,6 +214,11 @@ func commandHelp(config *Config, args []string) error {
 	fmt.Println("exit: Exit the Pokedex")
 	fmt.Println("map: List all locations")
 	fmt.Println("mapb: List previous locations")
+	fmt.Println("explore <location-area>: Explore a specific location area, e.g. 'explore pastoria-city-area'")
+	fmt.Println("catch <pokemon-name>: Catch a specific Pokemon, e.g. 'catch pikachu'")
+	fmt.Println("inspect <pokemon-name>: Inspect a caught Pokemon, e.g. 'inspect pikachu'")
+	fmt.Println()
+	fmt.Println("Note: Location areas and Pokemon names are case-insensitive.")
 	return nil
 }
 
@@ -371,5 +386,59 @@ func catchPokemon(config *Config, args []string) error {
 		fmt.Printf("%s escaped!\n", pokeData.Name)
 	}
 
+	return nil
+}
+
+func inspectPokemon(config *Config, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("please provide a pokemon name to inspect, e.g. 'inspect pikachu'")
+	}
+	pokemonName := args[0]
+
+	// Check if Pokedex is initialized
+	if config.Pokedex == nil {
+		return fmt.Errorf("your Pokedex is empty. Catch some Pokemon first")
+	}
+
+	pokeData, exists := config.Pokedex[pokemonName]
+	if !exists {
+		return fmt.Errorf("you haven't caught %s yet. Try catching it first", pokemonName)
+	}
+
+	// Flatten stats for easy access
+	stats := pokeData.StatsFlat()
+	types := pokeData.TypeNames()
+
+	fmt.Printf("Name: %s\n", pokeData.Name)
+	fmt.Printf("Height: %d \n", pokeData.Height)
+	fmt.Printf("Weight: %d \n", pokeData.Weight)
+	fmt.Printf("Stats:\n")
+	fmt.Printf("  -hp: %d\n", stats.HP)
+	fmt.Printf("  -attack: %d\n", stats.Attack)
+	fmt.Printf("  -defense: %d\n", stats.Defense)
+	fmt.Printf("  -special-attack: %d\n", stats.SpecialAttack)
+	fmt.Printf("  -special-defense: %d\n", stats.SpecialDefense)
+	fmt.Printf("  -speed: %d\n", stats.Speed)
+	fmt.Printf("Types:\n")
+	for _, t := range types {
+		fmt.Printf("  - %s\n", t)
+	}
+	return nil
+}
+
+func pokedexInfo(config *Config, args []string) error {
+	if len(args) != 0 {
+		return fmt.Errorf("pokedex command does not take any arguments")
+	}
+
+	if config.Pokedex == nil {
+		fmt.Println("Your Pokedex is empty. Catch some Pokemon!")
+		return nil
+	}
+
+	fmt.Println("Your Pokedex:")
+	for name := range config.Pokedex {
+		fmt.Println(" -", name)
+	}
 	return nil
 }
